@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseAmount, parseEntryInput, summarize, type Entry, type EntryType } from "../shared/model";
+import { commissionFor, parseAmount, parseClientInput, parseEntryInput, summarize, type Client, type Entry, type EntryType, type Person } from "../shared/model";
 
 let n = 0;
-const e = (month: string, type: EntryType, amount: number, party: string | null = null): Entry => ({
-  id: String(++n), month, type, details: "x", amount: Math.round(amount * 100), party, note: null,
+const e = (month: string, type: EntryType, amount: number, party: string | null = null, client_id: string | null = null): Entry => ({
+  id: String(++n), month, type, details: "x", amount: Math.round(amount * 100), party, note: null, client_id, category: null, link_id: null, rate: null,
   created_at: "", created_by: "", updated_at: "", updated_by: "",
 });
-const people = ["Asha", "Ben", "Cara"].map((name, i) => ({ id: String(i), name, active: 1 }));
+const people: Person[] = ["Asha", "Ben", "Cara"].map((name, i) => ({ id: String(i), name, active: 1, role: i === 2 ? "sales" : "partner", commission_rate: i === 2 ? 5 : null }));
 
 describe("summarize", () => {
   const entries = [
@@ -72,8 +72,40 @@ describe("parseAmount", () => {
   });
 });
 
+describe("commission", () => {
+  const clients: Client[] = [{ id: "c1", name: "Acme", owner_name: "Ravi", phone: null, email: null, sold_by: "2", commission_rate: 5, note: null, active: 1 }];
+  const list = [e("2026-03", "earning", 3000, null, "c1"), e("2026-03", "commission", 150, "Cara", "c1"), e("2026-03", "repayment", 100, "Cara")];
+  const s = summarize(list, people, clients);
+  it("counts commission as a cost and as money owed to the sales person", () => {
+    expect(s.totalExpenses).toBe(15000);
+    expect(s.totalCommission).toBe(15000);
+    const cara = s.people.find((p) => p.name === "Cara")!;
+    expect([cara.role, cara.commission, cara.repaid, cara.owed]).toEqual(["sales", 15000, 10000, 5000]);
+    expect(s.byCategory.find((c) => c.key === "commission")!.amount).toBe(15000);
+  });
+  it("totals work per client", () => {
+    expect(s.byClient[0]).toMatchObject({ name: "Acme", earned: 300000, commission: 15000, jobs: 1 });
+  });
+  it("works out a percentage in paise", () => {
+    expect(commissionFor(300000, 5)).toBe(15000);
+    expect(commissionFor(333333, 7.5)).toBe(25000);
+  });
+  it("keeps sales details on earnings only", () => {
+    const ctx = { people, clients };
+    const earning = parseEntryInput({ month: "2026-03", type: "earning", details: "Site", amount: 1, client_id: "c1", sales: { party: "cara", rate: 5 } }, ctx);
+    expect(earning.sales).toEqual({ party: "Cara", rate: 5 });
+    expect(() => parseEntryInput({ month: "2026-03", type: "earning", details: "Site", amount: 1, sales: { party: "Cara", rate: 150 } }, ctx)).toThrow();
+    expect(() => parseEntryInput({ month: "2026-03", type: "earning", details: "Site", amount: 1, client_id: "nope" }, ctx)).toThrow();
+  });
+  it("validates clients", () => {
+    expect(parseClientInput({ name: " Acme ", owner_name: "Ravi", sold_by: "2", commission_rate: 5 }, people)).toMatchObject({ name: "Acme", sold_by: "2", commission_rate: 5 });
+    expect(() => parseClientInput({ name: "" }, people)).toThrow();
+    expect(() => parseClientInput({ name: "A", email: "bad" }, people)).toThrow();
+  });
+});
+
 describe("parseEntryInput", () => {
-  const names = ["Asha"];
+  const names = { people: [people[0]], clients: [] as Client[] };
   it("matches partner names case-insensitively and drops party on earnings", () => {
     expect(parseEntryInput({ month: "2026-01", type: "expense", details: "Domain", amount: 100, party: "asha" }, names).party).toBe("Asha");
     expect(parseEntryInput({ month: "2026-01", type: "earning", details: "Client", amount: 100, party: "asha" }, names).party).toBeNull();
@@ -83,6 +115,7 @@ describe("parseEntryInput", () => {
     expect(() => parseEntryInput({ month: "2026-01", type: "gift", details: "a", amount: 1 }, names)).toThrow();
     expect(() => parseEntryInput({ month: "2026-01", type: "expense", details: "a", amount: 1.5, party: "Asha" }, names)).toThrow();
     expect(() => parseEntryInput({ month: "2026-01", type: "repayment", details: "a", amount: 1, party: "Company" }, names)).toThrow();
+    expect(parseEntryInput({ month: "2026-01", type: "expense", details: "a", amount: 1, party: "Company" }, names).category).toBe("other");
     expect(() => parseEntryInput({ month: "2026-01", type: "expense", details: "a", amount: 1, party: "Mallory" }, names)).toThrow();
   });
 });

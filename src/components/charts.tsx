@@ -207,3 +207,101 @@ export function MonthTable({ months }: { months: MonthRow[] }) {
     </div>
   );
 }
+
+const pct = (v: number, total: number) => {
+  const p = (v / total) * 100;
+  return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
+};
+
+/** Grows bars from zero once they mount (skipped for reduced motion). */
+function useGrow<T extends HTMLElement = HTMLDivElement>(dep: unknown) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    if (!ref.current || reducedMotion()) return;
+    const ctx = gsap.context(() => {
+      gsap.from(".grow", { scaleX: 0, transformOrigin: "left center", duration: 0.9, ease: "expo.out", stagger: 0.06, delay: 0.1 });
+    }, ref);
+    return () => ctx.revert();
+  }, [dep]);
+  return ref;
+}
+
+/** Money in vs money out, on one scale, with the gap spelled out. */
+export function InOut({ earned, spent }: { earned: number; spent: number }) {
+  const ref = useGrow(earned + spent);
+  const max = Math.max(earned, spent, 1);
+  const diff = earned - spent;
+  return (
+    <div className="inout" ref={ref}>
+      <div className="io-row">
+        <span className="io-label">Money in</span>
+        <div className="io-track"><div className="io-bar grow bar-in" style={{ width: `${(earned / max) * 100}%` }} /></div>
+        <Amt v={earned} className="io-amt" />
+      </div>
+      <div className="io-row">
+        <span className="io-label">Money out</span>
+        <div className="io-track"><div className="io-bar grow bar-out" style={{ width: `${(spent / max) * 100}%` }} /></div>
+        <Amt v={spent} className="io-amt" />
+      </div>
+      <p className={`io-verdict ${diff < 0 ? "neg" : "pos"}`}>
+        {diff < 0 ? <>Spent <Amt v={-diff} /> more than earned so far</> : diff > 0 ? <>Kept <Amt v={diff} /> after all costs</> : <>Broke even</>}
+      </p>
+    </div>
+  );
+}
+
+/** Ranked horizontal bars, one hue, every row named and valued. */
+export function BarList({ items, tone, empty }: { items: { key: string; label: string; amount: number; sub?: string }[]; tone: "earn" | "exp"; empty: string }) {
+  const shown = items.filter((i) => i.amount > 0);
+  const ref = useGrow<HTMLUListElement>(shown.map((i) => i.amount).join());
+  if (!shown.length) return <p className="muted">{empty}</p>;
+  const max = Math.max(...shown.map((i) => i.amount));
+  const total = shown.reduce((a, i) => a + i.amount, 0);
+  return (
+    <ul className="barlist" ref={ref}>
+      {shown.map((i) => (
+        <li key={i.key}>
+          <div className="bl-text">
+            <span className="bl-label">{i.label}{i.sub && <small>{i.sub}</small>}</span>
+            <span className="bl-amt"><Amt v={i.amount} compact /> <small>{pct(i.amount, total)}</small></span>
+          </div>
+          <div className="bl-track"><div className={`bl-bar grow bar-${tone}`} style={{ width: `${Math.max(1.5, (i.amount / max) * 100)}%` }} /></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const PAYER_SLOTS = 3;
+/** One bar split by who paid for expenses: partners in fixed hues, the company bank in gray. */
+export function WhoPaid({ slices, partnerOrder }: { slices: { key: string; label: string; amount: number }[]; partnerOrder: string[] }) {
+  const ref = useGrow(slices.map((s) => s.amount).join());
+  const shown = slices.filter((s) => s.amount > 0);
+  if (!shown.length) return <p className="muted">No expenses yet.</p>;
+  const total = shown.reduce((a, s) => a + s.amount, 0);
+  // Colour follows the person (their place in the team list), never their rank.
+  const slot = (key: string) => {
+    if (key === "Company") return "company";
+    const i = partnerOrder.indexOf(key);
+    return i >= 0 && i < PAYER_SLOTS ? `p${i + 1}` : "other";
+  };
+  return (
+    <div className="whopaid" ref={ref}>
+      <div className="wp-track" role="img" aria-label={shown.map((s) => `${s.label} paid ${money(s.amount)}`).join("; ")}>
+        {shown.map((s) => (
+          <div key={s.key} className={`wp-seg grow wp-${slot(s.key)}`} style={{ flexGrow: s.amount }} />
+        ))}
+      </div>
+      <ul className="wp-legend">
+        {shown.map((s) => (
+          <li key={s.key}>
+            <i className={`sw wp-${slot(s.key)}`} />
+            <span className="wp-name">{s.label}</span>
+            <span className="wp-amt"><Amt v={s.amount} compact /></span>
+            <span className="wp-pct">{pct(s.amount, total)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

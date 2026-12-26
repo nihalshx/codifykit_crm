@@ -11,7 +11,12 @@ interface Store {
   live: Entry[];
   trash: Entry[];
   bankAppBalance: number | null;
-  activeNames: string[];
+  partners: string[]; // active partner names
+  salesPeople: string[]; // active sales names
+  clientName: (id: string | null) => string | null;
+  clientEditor: { open: boolean; id?: string; onCreated?: (id: string) => void };
+  openClientEditor: (id?: string, onCreated?: (id: string) => void) => void;
+  closeClientEditor: () => void;
   reload: () => Promise<void>;
   saveEntry: (input: EntryInput, id?: string) => Promise<void>;
   removeEntry: (e: Entry, message?: string) => Promise<void>;
@@ -34,6 +39,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [editor, setEditor] = useState<Store["editor"]>({ open: false });
+  const [clientEditor, setClientEditor] = useState<Store["clientEditor"]>({ open: false });
   const [privacy, setPrivacyState] = useState(() => localStorage.getItem("ck-privacy") === "1");
 
   const reload = useCallback(async () => {
@@ -102,11 +108,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       data,
       error,
-      summary: data ? summarize(data.entries, data.people) : null,
+      summary: data ? summarize(data.entries, data.people, data.clients) : null,
       live,
       trash,
       bankAppBalance: bankRaw ? Number(bankRaw) : null,
-      activeNames: data?.people.filter((p) => p.active).map((p) => p.name) ?? [],
+      partners: data?.people.filter((p) => p.active && p.role === "partner").map((p) => p.name) ?? [],
+      salesPeople: data?.people.filter((p) => p.active && p.role === "sales").map((p) => p.name) ?? [],
+      clientName: (id) => (id ? data?.clients.find((c) => c.id === id)?.name ?? null : null),
+      clientEditor,
+      openClientEditor: (id, onCreated) => setClientEditor({ open: true, id, onCreated }),
+      closeClientEditor: () => setClientEditor((c) => ({ ...c, open: false })),
       reload,
       saveEntry,
       removeEntry,
@@ -120,7 +131,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       privacy,
       setPrivacy,
     };
-  }, [data, error, reload, saveEntry, removeEntry, restoreEntry, toasts, toast, dismissToast, editor, privacy, setPrivacy]);
+  }, [data, error, reload, saveEntry, removeEntry, restoreEntry, toasts, toast, dismissToast, editor, clientEditor, privacy, setPrivacy]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -132,8 +143,8 @@ export function useStore() {
 }
 
 // ---------- tiny router ----------
-export type Route = "/" | "/entries" | "/partners" | "/months" | "/bank" | "/activity" | "/settings";
-const ROUTES: Route[] = ["/", "/entries", "/partners", "/months", "/bank", "/activity", "/settings"];
+export type Route = "/" | "/entries" | "/clients" | "/team" | "/months" | "/bank" | "/activity" | "/settings";
+const ROUTES: Route[] = ["/", "/entries", "/clients", "/team", "/months", "/bank", "/activity", "/settings"];
 
 export function useRoute(): [Route, (r: Route) => void] {
   const read = () => {

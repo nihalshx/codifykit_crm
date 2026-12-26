@@ -5,13 +5,16 @@ import { BrandIcon, Icon, Logo, reducedMotion, Toasts } from "./components/ui";
 import { EntryEditor } from "./components/EntryEditor";
 import { Overview } from "./views/Overview";
 import { Entries } from "./views/Entries";
-import { Partners } from "./views/Partners";
+import { Team } from "./views/Team";
+import { Clients } from "./views/Clients";
+import { ClientEditor } from "./components/ClientEditor";
 import { Activity, Bank, Months, Settings } from "./views/Other";
 
 const NAV: { route: Route; label: string; icon: string; mobile?: boolean }[] = [
   { route: "/", label: "Overview", icon: "home", mobile: true },
   { route: "/entries", label: "Entries", icon: "list", mobile: true },
-  { route: "/partners", label: "Partners", icon: "people", mobile: true },
+  { route: "/clients", label: "Clients", icon: "briefcase", mobile: true },
+  { route: "/team", label: "Team", icon: "people" },
   { route: "/months", label: "Months", icon: "chart" },
   { route: "/bank", label: "Bank check", icon: "bank" },
   { route: "/activity", label: "Activity", icon: "clock" },
@@ -79,7 +82,8 @@ export function App() {
       <main id="main" ref={main} tabIndex={-1}>
         {route === "/" && <Overview go={nav} />}
         {route === "/entries" && <Entries />}
-        {route === "/partners" && <Partners />}
+        {route === "/clients" && <Clients />}
+        {route === "/team" && <Team />}
         {route === "/months" && <Months />}
         {route === "/bank" && <Bank />}
         {route === "/activity" && <Activity />}
@@ -93,10 +97,10 @@ export function App() {
           </a>
         ))}
         <button className="tab-add" onClick={() => openEditor()} aria-label="Add entry"><Icon name="plus" size={26} /></button>
-        <a href="/partners" aria-current={route === "/partners" ? "page" : undefined} onClick={(e) => { e.preventDefault(); nav("/partners"); }}>
-          <Icon name="people" /><span>Partners</span>
+        <a href="/clients" aria-current={route === "/clients" ? "page" : undefined} onClick={(e) => { e.preventDefault(); nav("/clients"); }}>
+          <Icon name="briefcase" /><span>Clients</span>
         </a>
-        <button aria-expanded={moreOpen} aria-current={!["/", "/entries", "/partners"].includes(route) ? "page" : undefined} onClick={() => setMoreOpen((v) => !v)}>
+        <button aria-expanded={moreOpen} aria-current={!["/", "/entries", "/clients"].includes(route) ? "page" : undefined} onClick={() => setMoreOpen((v) => !v)}>
           <Icon name="more" /><span>More</span>
         </button>
         {moreOpen && (
@@ -111,6 +115,7 @@ export function App() {
       </nav>
 
       <EntryEditor />
+      <ClientEditor />
       <Toasts />
     </div>
   );

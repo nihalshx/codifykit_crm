@@ -1,7 +1,8 @@
-import type { Entry, EntryInput, Person } from "../../shared/model";
+import type { Client, Entry, EntryInput, Person, Role } from "../../shared/model";
 
 export interface Setting { key: string; value: string; updated_at: string }
-export interface AppData { email: string; entries: Entry[]; people: Person[]; settings: Setting[] }
+export interface AppData { email: string; entries: Entry[]; people: Person[]; clients: Client[]; settings: Setting[] }
+export type ClientInput = Partial<Omit<Client, "id" | "active">> & { name: string; active?: boolean };
 export interface AuditRow { id: number; at: string; email: string; action: string; entity: string; entity_id: string | null; detail: string | null; country: string | null }
 
 export class ApiError extends Error {
@@ -36,8 +37,10 @@ export const api = {
   updateEntry: (id: string, e: EntryInput) => call<{ entry: Entry }>("PUT", `/api/entries/${id}`, e),
   deleteEntry: (id: string) => call<{ ok: true }>("DELETE", `/api/entries/${id}`),
   restoreEntry: (id: string) => call<{ entry: Entry }>("POST", `/api/entries/${id}/restore`),
-  addPerson: (name: string) => call<{ people: Person[] }>("POST", "/api/people", { name }),
-  updatePerson: (id: string, patch: { name?: string; active?: boolean }) => call<{ people: Person[] }>("PUT", `/api/people/${id}`, patch),
+  addPerson: (p: { name: string; role: Role; commission_rate?: number | null }) => call<{ people: Person[] }>("POST", "/api/people", p),
+  updatePerson: (id: string, patch: { name?: string; active?: boolean; role?: Role; commission_rate?: number | null }) => call<{ people: Person[] }>("PUT", `/api/people/${id}`, patch),
+  addClient: (c: ClientInput) => call<{ clients: Client[]; id: string }>("POST", "/api/clients", c),
+  updateClient: (id: string, c: Partial<ClientInput>) => call<{ clients: Client[] }>("PUT", `/api/clients/${id}`, c),
   setSetting: (key: string, value: number | null) => call<{ ok: true }>("PUT", "/api/settings", { key, value }),
   audit: () => call<{ audit: AuditRow[] }>("GET", "/api/audit?limit=300"),
   exportAll: () => call<Record<string, unknown>>("GET", "/api/export"),

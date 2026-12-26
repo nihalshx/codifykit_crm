@@ -3,7 +3,7 @@ import gsap from "gsap";
 import { useStore, type Route } from "../lib/store";
 import { money } from "../lib/format";
 import { Amt, Icon, reducedMotion } from "../components/ui";
-import { CoverageBar, MonthChart } from "../components/charts";
+import { BarList, CoverageBar, InOut, MonthChart, WhoPaid } from "../components/charts";
 import { EntryRow } from "./Entries";
 
 /** Counts a number up from zero once, on first render. */
@@ -23,7 +23,7 @@ function CountUp({ v }: { v: number }) {
 }
 
 export function Overview({ go }: { go: (r: Route) => void }) {
-  const { summary: s, live, openEditor, bankAppBalance } = useStore();
+  const { summary: s, live, openEditor, bankAppBalance, data } = useStore();
   const hero = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
@@ -39,6 +39,7 @@ export function Overview({ go }: { go: (r: Route) => void }) {
   const recent = [...live].sort((a, b) => (b.created_at > a.created_at ? 1 : -1)).slice(0, 6);
   const pending = live.filter((e) => e.type === "pending");
   const bankOff = bankAppBalance !== null && bankAppBalance !== s.bankShouldHave;
+  const partnerOrder = data?.people.filter((p) => p.role === "partner").map((p) => p.name) ?? [];
 
   return (
     <div className="overview">
@@ -49,7 +50,7 @@ export function Overview({ go }: { go: (r: Route) => void }) {
           </span>{" "}
           <span className="hero-line hero-sub">
             {s.totalOwed > 0 ? (
-              <>covers {pct}% of the <Amt v={s.totalOwed} /> owed to partners.</>
+              <>covers {pct}% of the <Amt v={s.totalOwed} /> owed to the team.</>
             ) : (
               <>and nobody is owed anything.</>
             )}
@@ -77,6 +78,21 @@ export function Overview({ go }: { go: (r: Route) => void }) {
         <div><dt>Waiting to receive</dt><dd><Amt v={s.pending} /></dd></div>
       </dl>
 
+      <div className="grid-3">
+        <section className="panel">
+          <h2>Money in and out</h2>
+          <InOut earned={s.totalEarnings} spent={s.totalExpenses} />
+        </section>
+        <section className="panel">
+          <h2>Who paid for expenses</h2>
+          <WhoPaid slices={s.byPayer} partnerOrder={partnerOrder} />
+        </section>
+        <section className="panel">
+          <h2>Where the money went</h2>
+          <BarList tone="exp" items={s.byCategory} empty="No expenses yet." />
+        </section>
+      </div>
+
       <div className="grid-2">
         <section className="panel">
           <header className="panel-head">
@@ -85,37 +101,54 @@ export function Overview({ go }: { go: (r: Route) => void }) {
           </header>
           <MonthChart months={s.months} />
         </section>
-
         <section className="panel">
           <header className="panel-head">
-            <h2>Owed to partners</h2>
-            <button className="link-btn" onClick={() => go("/partners")}>Open partners</button>
+            <h2>Earnings by client</h2>
+            <button className="link-btn" onClick={() => go("/clients")}>Open clients</button>
+          </header>
+          <BarList
+            tone="earn"
+            items={s.byClient.map((c) => ({ key: c.id, label: c.name, amount: c.earned, sub: c.jobs > 1 ? `${c.jobs} jobs` : undefined }))}
+            empty="Link earnings to clients to see who brings in the most."
+          />
+        </section>
+      </div>
+
+      <div className="grid-2">
+        <section className="panel">
+          <header className="panel-head">
+            <h2>Owed to the team</h2>
+            <button className="link-btn" onClick={() => go("/team")}>Open team</button>
           </header>
           <ul className="owed-list">
-            {s.people.map((p) => (
+            {s.people.filter((p) => p.spent > 0 || p.role === "partner").map((p) => (
               <li key={p.name}>
                 <div className="owed-name">
-                  <strong>{p.name}</strong>
-                  <small>spent <Amt v={p.spent} compact />, repaid <Amt v={p.repaid} compact /></small>
+                  <strong>{p.name} <span className={`role-tag r-${p.role}`}>{p.role === "sales" ? "Sales" : "Partner"}</span></strong>
+                  <small>
+                    {p.role === "sales" ? <>commission <Amt v={p.commission} compact />, paid <Amt v={p.repaid} compact /></> : <>spent <Amt v={p.spent} compact />, repaid <Amt v={p.repaid} compact /></>}
+                  </small>
                 </div>
                 <div className="owed-amt">
                   <Amt v={p.owed} />
                   {p.owed > 0 && (
-                    <button className="mini-btn" onClick={() => openEditor(undefined, { type: "repayment", party: p.name, details: `Repaid to ${p.name}` })}>
-                      Repay
+                    <button className="mini-btn" onClick={() => openEditor(undefined, { type: "repayment", party: p.name, details: p.role === "sales" ? `Commission paid to ${p.name}` : `Repaid to ${p.name}` })}>
+                      {p.role === "sales" ? "Pay" : "Repay"}
                     </button>
                   )}
                 </div>
               </li>
             ))}
           </ul>
-          {pending.length > 0 && (
-            <>
-              <h3 className="sub-head">Waiting to receive</h3>
-              <ul className="entry-list compact">
-                {pending.map((e) => <EntryRow key={e.id} e={e} />)}
-              </ul>
-            </>
+        </section>
+        <section className="panel">
+          <h2>Waiting to receive</h2>
+          {pending.length > 0 ? (
+            <ul className="entry-list compact">
+              {pending.map((e) => <EntryRow key={e.id} e={e} />)}
+            </ul>
+          ) : (
+            <p className="muted">Every client has paid in full.</p>
           )}
         </section>
       </div>

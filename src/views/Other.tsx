@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { COMPANY, parseAmount, TYPE_LABEL, type EntryType } from "../../shared/model";
+import { CATEGORY_LABEL, COMPANY, parseAmount, TYPE_LABEL, type EntryType } from "../../shared/model";
 import { useStore } from "../lib/store";
 import { api, type AuditRow } from "../lib/api";
 import { dateTime, money, monthName, paiseToInput, timeAgo } from "../lib/format";
@@ -45,7 +45,7 @@ export function Bank() {
     ["All earnings", s.totalEarnings],
     ["Less not received yet", -s.pending],
     ["Less paid from company bank", -s.companyExpenses],
-    ["Less repaid to partners", -s.totalRepaid],
+    ["Less paid back to the team", -s.totalRepaid],
   ];
   return (
     <div>
@@ -105,10 +105,13 @@ function describe(a: AuditRow) {
     case "update:entry": return `Edited "${name}"${amt}`;
     case "delete:entry": return `Moved "${name}"${amt} to Trash`;
     case "restore:entry": return `Restored "${name}"${amt}`;
-    case "create:person": return `Added partner ${name}`;
-    case "update:person": return `Updated partner ${name}`;
+    case "create:person": return `Added ${after.role === "sales" ? "sales person" : "partner"} ${name}`;
+    case "update:person": return `Updated ${name}`;
+    case "create:client": return `Added client ${name}${after.owner_name ? ` (${after.owner_name})` : ""}`;
+    case "update:client": return `Updated client ${name}`;
     case "update:setting": return a.entity_id === "bank_app_balance" ? `Set bank app balance to ${d.after ? money(Number(d.after)) : "blank"}` : "Changed a setting";
     case "import:spreadsheet": return `Imported ${(d.entries as number) ?? ""} entries from the spreadsheet`;
+    case "import:agency": return "Set up clients, the sales team and expense categories";
     case "export:backup": return "Downloaded a backup";
     default: return `${a.action} ${a.entity}`;
   }
@@ -146,7 +149,7 @@ function download(name: string, text: string, type: string) {
 }
 
 export function Settings() {
-  const { data, trash, restoreEntry, toast, privacy, setPrivacy, live } = useStore();
+  const { data, trash, restoreEntry, toast, privacy, setPrivacy, live, clientName } = useStore();
   if (!data) return null;
   const stamp = new Date().toISOString().slice(0, 10);
 
@@ -166,9 +169,9 @@ export function Settings() {
       if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
       return `"${s.replace(/"/g, '""')}"`;
     };
-    const rows = [["Month", "Type", "Details", "Amount (INR)", "Paid by / owed to", "Note"]];
+    const rows = [["Month", "Type", "Details", "Amount (INR)", "Paid by / owed to", "Client", "Category", "Note"]];
     for (const e of [...live].sort((a, b) => (a.month < b.month ? -1 : 1)))
-      rows.push([monthName(e.month, "full"), TYPE_LABEL[e.type], e.details, (e.amount / 100).toFixed(2), e.party === COMPANY ? "Company" : e.party ?? "", e.note ?? ""]);
+      rows.push([monthName(e.month, "full"), TYPE_LABEL[e.type], e.details, (e.amount / 100).toFixed(2), e.party === COMPANY ? "Company" : e.party ?? "", clientName(e.client_id) ?? "", e.category ? CATEGORY_LABEL[e.category] : "", e.note ?? ""]);
     download(`codifykit-entries-${stamp}.csv`, "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), "text/csv");
     toast("Spreadsheet downloaded");
   }

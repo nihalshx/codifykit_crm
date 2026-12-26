@@ -38,4 +38,11 @@ Same rules as the original spreadsheet, with money stored in paise so totals nev
 - **Owed to a partner** = their expenses − repayments to them.
 - **Bank should have** = earnings − not received yet − expenses paid from the company bank − repayments.
 - **Bank share** = today's bank balance split between partners in proportion to what each is owed.
+- **Team roles**: partners pay expenses and are repaid; sales people earn commission on work they bring in.
+- **Commission**: each sales person has a default percent, which a client can override. Adding an earning
+  with "Brought in by" creates a linked commission entry (amount × percent). Editing the earning updates
+  it, deleting the earning moves both to Trash, and restoring brings both back. Commission counts as a
+  cost and is owed to the sales person until a repayment is recorded.
+- **Clients** hold the company name, owner, contact details and who brought them in. Earnings, money
+  still to come and optional expenses link to a client, which feeds "Earnings by client".
 - **Month by month** = earnings − expenses per month, with a running total.

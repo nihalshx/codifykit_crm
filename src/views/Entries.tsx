@@ -4,17 +4,20 @@ import { useStore } from "../lib/store";
 import { monthName } from "../lib/format";
 import { Amt, Icon, PageHead } from "../components/ui";
 
-const SIGN: Record<EntryType, 1 | -1 | 0> = { earning: 1, expense: -1, repayment: -1, pending: 0 };
+const SIGN: Record<EntryType, 1 | -1 | 0> = { earning: 1, expense: -1, commission: -1, repayment: -1, pending: 0 };
 
-function who(e: Entry) {
-  if (e.type === "expense") return e.party === COMPANY ? "Paid from company bank" : `Paid by ${e.party}`;
-  if (e.type === "repayment") return `Repaid to ${e.party}`;
-  if (e.type === "pending") return "Not received yet";
-  return "Earning";
+function who(e: Entry, client: string | null, commission?: Entry) {
+  const c = client ? ` for ${client}` : "";
+  if (e.type === "expense") return (e.party === COMPANY ? "Paid from company bank" : `Paid by ${e.party}`) + c;
+  if (e.type === "commission") return `${e.party}'s commission${e.rate != null ? ` at ${e.rate}%` : ""}${c}`;
+  if (e.type === "repayment") return `Paid back to ${e.party}`;
+  if (e.type === "pending") return `Not received yet${client ? ` from ${client}` : ""}`;
+  return (client ? `From ${client}` : "Earning") + (commission ? `, brought in by ${commission.party}` : "");
 }
 
 export function EntryRow({ e, showMonth }: { e: Entry; showMonth?: boolean }) {
-  const { openEditor, removeEntry, toast } = useStore();
+  const { openEditor, removeEntry, toast, clientName, live } = useStore();
+  const commission = e.type === "earning" ? live.find((x) => x.link_id === e.id && x.type === "commission") : undefined;
   return (
     <li className={`entry t-${e.type}`}>
       <button className="entry-main" onClick={() => openEditor(e)}>
@@ -22,7 +25,7 @@ export function EntryRow({ e, showMonth }: { e: Entry; showMonth?: boolean }) {
         <span className="entry-text">
           <span className="entry-title">{e.details}</span>
           <span className="entry-meta">
-            {who(e)}
+            {who(e, clientName(e.client_id), commission)}
             {showMonth && <>, {monthName(e.month, "full")}</>}
           </span>
           {e.note && <span className="entry-note">{e.note}</span>}
@@ -48,12 +51,13 @@ const FILTERS: { key: EntryType | "all"; label: string }[] = [
   { key: "all", label: "All" },
   { key: "expense", label: "Expenses" },
   { key: "earning", label: "Earnings" },
+  { key: "commission", label: "Commission" },
   { key: "repayment", label: "Repayments" },
   { key: "pending", label: "Not received" },
 ];
 
 export function Entries() {
-  const { live, data, openEditor } = useStore();
+  const { live, data, openEditor, clientName } = useStore();
   const [q, setQ] = useState("");
   const [type, setType] = useState<EntryType | "all">("all");
   const [person, setPerson] = useState("");
@@ -64,9 +68,9 @@ export function Entries() {
     return live
       .filter((e) => type === "all" || e.type === type)
       .filter((e) => !person || e.party === person)
-      .filter((e) => !needle || `${e.details} ${e.note ?? ""} ${e.party ?? ""}`.toLowerCase().includes(needle))
+      .filter((e) => !needle || `${e.details} ${e.note ?? ""} ${e.party ?? ""} ${clientName(e.client_id) ?? ""}`.toLowerCase().includes(needle))
       .sort((a, b) => (a.month === b.month ? (b.created_at > a.created_at ? 1 : -1) : a.month < b.month ? 1 : -1));
-  }, [live, q, type, person]);
+  }, [live, q, type, person, clientName]);
 
   const groups = useMemo(() => {
     const m = new Map<string, Entry[]>();
@@ -103,7 +107,7 @@ export function Entries() {
       ) : (
         groups.map(([month, list]) => {
           const earned = list.filter((e) => e.type === "earning").reduce((a, e) => a + e.amount, 0);
-          const spent = list.filter((e) => e.type === "expense").reduce((a, e) => a + e.amount, 0);
+          const spent = list.filter((e) => e.type === "expense" || e.type === "commission").reduce((a, e) => a + e.amount, 0);
           return (
             <section key={month} className="month-group">
               <header>
